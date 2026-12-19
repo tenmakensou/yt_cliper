@@ -1,0 +1,409 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>YouTube Clipper — Trim, Crop & Download</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      background: #0f0f14;
+      color: #e8e8f0;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding: 2rem 1rem;
+    }
+    h1 { font-size: 1.8rem; margin-bottom: 0.5rem; }
+    .subtitle { color: #888; margin-bottom: 2rem; font-size: 0.9rem; }
+
+    .card {
+      background: #1a1a24;
+      border: 1px solid #2a2a3a;
+      border-radius: 12px;
+      padding: 1.5rem;
+      width: 100%;
+      max-width: 900px;
+      margin-bottom: 1.5rem;
+    }
+
+    .url-row { display: flex; gap: 0.75rem; }
+    .url-row input {
+      flex: 1;
+      padding: 0.75rem 1rem;
+      border-radius: 8px;
+      border: 1px solid #333;
+      background: #12121a;
+      color: #e8e8f0;
+      font-size: 0.95rem;
+    }
+    .url-row button, .action-btn {
+      padding: 0.75rem 1.5rem;
+      border-radius: 8px;
+      border: none;
+      background: #6c5ce7;
+      color: #fff;
+      font-weight: 600;
+      cursor: pointer;
+      transition: background 0.2s;
+    }
+    .url-row button:hover, .action-btn:hover { background: #5a4bd1; }
+    .url-row button:disabled, .action-btn:disabled {
+      opacity: 0.5; cursor: not-allowed;
+    }
+
+    .video-info { margin-top: 1rem; font-size: 0.9rem; color: #aaa; }
+
+    /* Timeline */
+    .timeline-container { position: relative; margin: 1.5rem 0; }
+    .timeline-track {
+      position: relative;
+      height: 80px;
+      background: #12121a;
+      border-radius: 8px;
+      overflow: hidden;
+      cursor: pointer;
+    }
+    .timeline-selection {
+      position: absolute;
+      top: 0;
+      height: 100%;
+      background: rgba(108, 92, 231, 0.35);
+      border-left: 3px solid #6c5ce7;
+      border-right: 3px solid #6c5ce7;
+      pointer-events: none;
+    }
+    .timeline-handle {
+      position: absolute;
+      top: 0;
+      width: 14px;
+      height: 100%;
+      background: #6c5ce7;
+      cursor: ew-resize;
+      z-index: 2;
+    }
+    .timeline-handle.left { left: 0; border-radius: 4px 0 0 4px; }
+    .timeline-handle.right { right: 0; border-radius: 0 4px 4px 0; }
+
+    .time-labels {
+      display: flex;
+      justify-content: space-between;
+      font-size: 0.8rem;
+      color: #777;
+      margin-top: 0.5rem;
+      font-family: monospace;
+    }
+
+    .selection-info {
+      text-align: center;
+      font-size: 0.9rem;
+      color: #a0a0c0;
+      margin-top: 0.75rem;
+    }
+
+    /* Aspect Ratio Selector */
+    .ratio-grid {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.75rem;
+      margin-top: 1rem;
+    }
+    .ratio-btn {
+      padding: 0.6rem 1.2rem;
+      border-radius: 8px;
+      border: 1px solid #333;
+      background: #12121a;
+      color: #ccc;
+      cursor: pointer;
+      font-size: 0.9rem;
+      transition: all 0.2s;
+    }
+    .ratio-btn:hover { border-color: #6c5ce7; }
+    .ratio-btn.active {
+      background: #6c5ce7;
+      border-color: #6c5ce7;
+      color: #fff;
+    }
+
+    .format-row { display: flex; gap: 0.75rem; margin-top: 1rem; flex-wrap: wrap; }
+
+    .status {
+      font-size: 0.9rem;
+      padding: 0.75rem 1rem;
+      border-radius: 8px;
+      margin-top: 1rem;
+      display: none;
+    }
+    .status.error { background: #3a1a1a; color: #ff8a8a; display: block; }
+    .status.success { background: #1a3a1a; color: #8aff8a; display: block; }
+    .status.loading { background: #1a2a3a; color: #8ab4ff; display: block; }
+
+    .download-link {
+      display: inline-block;
+      margin-top: 1rem;
+      padding: 0.75rem 1.5rem;
+      background: #00b894;
+      color: #000;
+      border-radius: 8px;
+      text-decoration: none;
+      font-weight: 700;
+    }
+  </style>
+</head>
+<body>
+  <h1>✂️ YouTube Clipper</h1>
+  <p class="subtitle">Fetch a YouTube video, trim with the timeline, crop to your aspect ratio, and download.</p>
+
+  <!-- Step 1: URL -->
+  <div class="card">
+    <div class="url-row">
+      <input id="urlInput" type="text" placeholder="https://www.youtube.com/watch?v=..." />
+      <button id="fetchBtn" onclick="fetchVideo()">Fetch Video</button>
+    </div>
+    <div id="videoInfo" class="video-info"></div>
+  </div>
+
+  <!-- Step 2: Timeline -->
+  <div class="card" id="editorCard" style="display: none;">
+    <h3>1. Trim Timeline</h3>
+    <div class="timeline-container">
+      <div class="timeline-track" id="timelineTrack">
+        <div class="timeline-selection" id="timelineSelection"></div>
+        <div class="timeline-handle left" id="handleLeft"></div>
+        <div class="timeline-handle right" id="handleRight"></div>
+      </div>
+      <div class="time-labels">
+        <span id="totalDurationLabel">0:00</span>
+        <span id="selectionLabel">0:00 → 0:00</span>
+      </div>
+    </div>
+
+    <h3 style="margin-top: 1.5rem;">2. Aspect Ratio</h3>
+    <div class="ratio-grid" id="ratioGrid">
+      <button class="ratio-btn active" data-ratio="16:9">16:9 (YouTube)</button>
+      <button class="ratio-btn" data-ratio="9:16">9:16 (Reels/TikTok)</button>
+      <button class="ratio-btn" data-ratio="1:1">1:1 (Square)</button>
+      <button class="ratio-btn" data-ratio="4:5">4:5 (Portrait)</button>
+      <button class="ratio-btn" data-ratio="21:9">21:9 (Cinematic)</button>
+    </div>
+
+    <h3 style="margin-top: 1.5rem;">3. Output Format</h3>
+    <div class="format-row" id="formatRow">
+      <button class="ratio-btn active" data-format="mp4">MP4</button>
+      <button class="ratio-btn" data-format="webm">WebM</button>
+      <button class="ratio-btn" data-format="gif">GIF</button>
+    </div>
+
+    <div style="margin-top: 1.5rem; text-align: center;">
+      <button class="action-btn" id="clipBtn" onclick="processClip()">✂️ Clip & Prepare Download</button>
+    </div>
+
+    <div id="status" class="status"></div>
+    <div id="downloadArea"></div>
+  </div>
+
+  <script>
+    // ---------- State ----------
+    let session = null;
+    let duration = 0;
+    let startTime = 0;
+    let endTime = 0;
+    let selectedRatio = '16:9';
+    let selectedFormat = 'mp4';
+
+    // ---------- DOM refs ----------
+    const urlInput = document.getElementById('urlInput');
+    const fetchBtn = document.getElementById('fetchBtn');
+    const videoInfo = document.getElementById('videoInfo');
+    const editorCard = document.getElementById('editorCard');
+    const timelineTrack = document.getElementById('timelineTrack');
+    const timelineSelection = document.getElementById('timelineSelection');
+    const handleLeft = document.getElementById('handleLeft');
+    const handleRight = document.getElementById('handleRight');
+    const selectionLabel = document.getElementById('selectionLabel');
+    const totalDurationLabel = document.getElementById('totalDurationLabel');
+    const clipBtn = document.getElementById('clipBtn');
+    const statusEl = document.getElementById('status');
+    const downloadArea = document.getElementById('downloadArea');
+
+    // ---------- Fetch video ----------
+    async function fetchVideo() {
+      const url = urlInput.value.trim();
+      if (!url) return;
+
+      fetchBtn.disabled = true;
+      fetchBtn.textContent = 'Fetching...';
+      statusEl.className = 'status loading';
+      statusEl.textContent = 'Downloading video from YouTube...';
+      statusEl.style.display = 'block';
+
+      try {
+        const res = await fetch('/api/fetch', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ url }),
+        });
+
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || 'Failed to fetch');
+
+        session = data;
+        duration = data.duration;
+        startTime = 0;
+        endTime = duration;
+
+        videoInfo.textContent = `📹 ${data.title} — ${formatTime(duration)}`;
+        editorCard.style.display = 'block';
+        initTimeline();
+        statusEl.style.display = 'none';
+      } catch (err) {
+        statusEl.className = 'status error';
+        statusEl.textContent = err.message;
+        statusEl.style.display = 'block';
+      } finally {
+        fetchBtn.disabled = false;
+        fetchBtn.textContent = 'Fetch Video';
+      }
+    }
+
+    // ---------- Timeline ----------
+    function initTimeline() {
+      totalDurationLabel.textContent = formatTime(duration);
+      updateTimelineUI();
+      updateSelectionLabel();
+    }
+
+    function updateTimelineUI() {
+      const startPct = (startTime / duration) * 100;
+      const endPct = (endTime / duration) * 100;
+      timelineSelection.style.left = startPct + '%';
+      timelineSelection.style.width = (endPct - startPct) + '%';
+      handleLeft.style.left = startPct + '%';
+      handleRight.style.left = endPct + '%';
+    }
+
+    function updateSelectionLabel() {
+      selectionLabel.textContent = `${formatTime(startTime)} → ${formatTime(endTime)} (${formatTime(endTime - startTime)})`;
+    }
+
+    function formatTime(sec) {
+      const m = Math.floor(sec / 60);
+      const s = Math.floor(sec % 60);
+      return `${m}:${s.toString().padStart(2, '0')}`;
+    }
+
+    // Drag handles
+    let dragging = null;
+
+    handleLeft.addEventListener('mousedown', (e) => {
+      dragging = 'left';
+      e.preventDefault();
+    });
+
+    handleRight.addEventListener('mousedown', (e) => {
+      dragging = 'right';
+      e.preventDefault();
+    });
+
+    document.addEventListener('mousemove', (e) => {
+      if (!dragging) return;
+      const rect = timelineTrack.getBoundingClientRect();
+      const pct = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
+      const time = pct * duration;
+
+      if (dragging === 'left') {
+        startTime = Math.min(time, endTime - 0.5);
+      } else {
+        endTime = Math.max(time, startTime + 0.5);
+      }
+      updateTimelineUI();
+      updateSelectionLabel();
+    });
+
+    document.addEventListener('mouseup', () => { dragging = null; });
+
+    // Click track to seek selection
+    timelineTrack.addEventListener('click', (e) => {
+      if (e.target.classList.contains('timeline-handle')) return;
+      const rect = timelineTrack.getBoundingClientRect();
+      const pct = (e.clientX - rect.left) / rect.width;
+      const time = pct * duration;
+      // Move the nearest handle
+      if (Math.abs(time - startTime) < Math.abs(time - endTime)) {
+        startTime = Math.min(time, endTime - 0.5);
+      } else {
+        endTime = Math.max(time, startTime + 0.5);
+      }
+      updateTimelineUI();
+      updateSelectionLabel();
+    });
+
+    // ---------- Aspect Ratio & Format selection ----------
+    document.querySelectorAll('#ratioGrid .ratio-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('#ratioGrid .ratio-btn').forEach((b) => b.classList.remove('active'));
+        btn.classList.add('active');
+        selectedRatio = btn.dataset.ratio;
+      });
+    });
+
+    document.querySelectorAll('#formatRow .ratio-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('#formatRow .ratio-btn').forEach((b) => b.classList.remove('active'));
+        btn.classList.add('active');
+        selectedFormat = btn.dataset.format;
+      });
+    });
+
+    // ---------- Process Clip ----------
+    async function processClip() {
+      if (!session) return;
+      if (endTime - startTime < 0.5) {
+        alert('Selection must be at least 0.5 seconds.');
+        return;
+      }
+
+      clipBtn.disabled = true;
+      clipBtn.textContent = 'Processing...';
+      statusEl.className = 'status loading';
+      statusEl.textContent = `Processing ${selectedFormat.toUpperCase()} @ ${selectedRatio}...`;
+      statusEl.style.display = 'block';
+      downloadArea.innerHTML = '';
+
+      try {
+        const res = await fetch('/api/clip', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            sessionId: session.sessionId,
+            start: startTime,
+            end: endTime,
+            aspectRatio: selectedRatio,
+            format: selectedFormat,
+          }),
+        });
+
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || 'Processing failed');
+
+        statusEl.className = 'status success';
+        statusEl.textContent = `✅ Ready! (${data.width}×${data.height})`;
+
+        downloadArea.innerHTML = `
+          <a class="download-link" href="${data.downloadUrl}?name=${encodeURIComponent(data.filename)}" download>
+            ⬇️ Download ${data.filename}
+          </a>
+        `;
+      } catch (err) {
+        statusEl.className = 'status error';
+        statusEl.textContent = err.message;
+      } finally {
+        clipBtn.disabled = false;
+        clipBtn.textContent = '✂️ Clip & Prepare Download';
+      }
+    }
+  </script>
+</body>
+</html>
